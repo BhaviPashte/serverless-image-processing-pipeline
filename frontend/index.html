@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Serverless Image Pipeline</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-light: #dbeafe;
+      --primary-dark: #1d4ed8;
+      --bg: #f3f4f6;
+      --card-bg: #ffffff;
+      --text-main: #111827;
+      --text-muted: #6b7280;
+      --border: #e5e7eb;
+      --error: #dc2626;
+      --success: #16a34a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #e0f2fe, #e5e7eb 40%, #f9fafb 80%);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+      padding: 16px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 16px;
+      box-shadow: 0 18px 45px rgba(15, 23, 42, 0.1);
+      padding: 24px 24px 20px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .logo-circle {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      background: var(--primary-light);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: var(--primary-dark);
+      font-size: 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.01em;
+    }
+
+    .subtitle {
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .section {
+      margin-top: 20px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    /* Upload area */
+    .upload-area {
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+      background: #f9fafb;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.1s ease;
+    }
+
+    .upload-area:hover {
+      border-color: var(--primary);
+      background: #f3f4ff;
+      transform: translateY(-1px);
+    }
+
+    .upload-area.dragover {
+      border-color: var(--primary-dark);
+      background: var(--primary-light);
+    }
+
+    .upload-icon {
+      font-size: 26px;
+      margin-bottom: 4px;
+    }
+
+    .upload-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .upload-subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .upload-subtitle span {
+      color: var(--primary-dark);
+      font-weight: 500;
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    /* File info + preview */
+    .file-info {
+      margin-top: 12px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 10px;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+    }
+
+    .file-thumb {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #e5e7eb;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .file-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .file-meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .file-name {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-size {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .file-change {
+      font-size: 11px;
+      color: var(--primary-dark);
+      cursor: pointer;
+      text-decoration: underline;
+      margin-left: 4px;
+    }
+
+    /* Actions */
+    .actions-row {
+      margin-top: 18px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.18s ease, transform 0.08s ease, box-shadow 0.18s ease, opacity 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      box-shadow: 0 9px 24px rgba(37, 99, 235, 0.45);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-dark);
+      transform: translateY(-1px);
+      box-shadow: 0 12px 30px rgba(37, 99, 235, 0.6);
+    }
+
+    .btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.65;
+      box-shadow: none;
+      transform: none;
+    }
+
+    .btn-icon {
+      font-size: 15px;
+    }
+
+    /* Status / steps */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #f9fafb;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+
+    .status-pill.success {
+      background: #ecfdf5;
+      color: var(--success);
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    .status-pill.error {
+      background: #fef2f2;
+      color: var(--error);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--text-muted);
+    }
+
+    .status-pill.success .status-dot {
+      background: var(--success);
+    }
+
+    .status-pill.error .status-dot {
+      background: var(--error);
+    }
+
+    .status-message {
+      margin-top: 8px;
+      font-size: 13px;
+    }
+
+    .status-message span.highlight {
+      font-weight: 600;
+      color: var(--primary-dark);
+    }
+
+    /* Progress steps */
+    .steps {
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .step {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .step-circle {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      background: white;
+    }
+
+    .step.active .step-circle {
+      border-color: var(--primary);
+      background: var(--primary-light);
+      color: var(--primary-dark);
+      font-weight: 600;
+    }
+
+    .step.done .step-circle {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+      font-weight: 600;
+    }
+
+    .step-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Processed images */
+    .image-links {
+      margin-top: 6px;
+    }
+
+    .image-links a {
+      display: block;
+      font-size: 12px;
+      margin: 2px 0;
+      text-decoration: none;
+      color: var(--primary-dark);
+      word-break: break-all;
+    }
+
+    .image-links a span {
+      font-weight: 600;
+      margin-right: 4px;
+      color: var(--text-main);
+    }
+
+    /* Spinner */
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.5);
+      border-top-color: white;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* Developer logs */
+    details.logs {
+      margin-top: 16px;
+      font-size: 12px;
+    }
+
+    details summary {
+      cursor: pointer;
+      list-style: none;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+    }
+
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .log-icon {
+      font-size: 13px;
+    }
+
+    .log-box {
+      margin-top: 6px;
+      padding: 8px;
+      border-radius: 8px;
+      background: #f3f4f6;
+      border: 1px solid var(--border);
+      max-height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    @media (max-width: 600px) {
+      .card {
+        padding: 18px 16px 16px;
+      }
+      .steps {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .step-label {
+        font-size: 11px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="header">
+        <div class="logo-circle">IP</div>
+        <div>
+          <h1>Serverless Image Pipeline</h1>
+          <div class="subtitle">Upload a high-resolution image and get optimized versions for the web.</div>
+        </div>
+      </div>
+
+      <!-- Upload section -->
+      <div class="section">
+        <div class="section-title">1 · Select image</div>
+        <div id="uploadArea" class="upload-area">
+          <div class="upload-icon">📤</div>
+          <div class="upload-title">Click to choose or drag &amp; drop</div>
+          <div class="upload-subtitle">
+            JPG, PNG, WebP • <span>Max 10 MB</span>
+          </div>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" />
+        <div id="fileInfo" class="file-info">
+          <div class="file-thumb" id="fileThumb">IMG</div>
+          <div class="file-meta">
+            <div class="file-name" id="fileName">image-name.jpg</div>
+            <div class="file-size" id="fileSize">0 KB</div>
+          </div>
+          <div class="file-change" id="changeFileBtn">Change</div>
+        </div>
+      </div>
+
+      <!-- Action -->
+      <div class="section">
+        <div class="section-title">2 · Process & optimize</div>
+        <div class="actions-row">
+          <button id="uploadBtn" class="btn btn-primary">
+            <span class="btn-icon">⚙️</span>
+            <span id="btnLabel">Upload & Process</span>
+          </button>
+        </div>
+
+        <!-- Status + steps -->
+        <div style="margin-top: 14px;">
+          <div id="statusPill" class="status-pill">
+            <div class="status-dot"></div>
+            <span id="statusLabel">Waiting for image...</span>
+          </div>
+          <div id="statusMessage" class="status-message"></div>
+
+          <div class="steps">
+            <div class="step" data-step="1">
+              <div class="step-circle">1</div>
+              <div class="step-label">Upload</div>
+            </div>
+            <div class="step" data-step="2">
+              <div class="step-circle">2</div>
+              <div class="step-label">Lambda processing</div>
+            </div>
+            <div class="step" data-step="3">
+              <div class="step-circle">3</div>
+              <div class="step-label">Optimized URLs</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Processed images -->
+      <div class="section">
+        <div class="section-title">3 · Processed images</div>
+        <div id="images" class="image-links"></div>
+      </div>
+
+      <!-- Developer logs -->
+      <details class="logs">
+        <summary><span class="log-icon">🧪</span>Developer logs (for debugging)</summary>
+        <div id="log" class="log-box"></div>
+      </details>
+    </div>
+  </div>
+
+  <script>
+    // TODO: Set this to your actual API base URL
+    // Example: "https://abcd1234.execute-api.ap-south-1.amazonaws.com/prod"
+    const API_BASE = " ";
+
+    const uploadArea = document.getElementById("uploadArea");
+    const fileInput = document.getElementById("fileInput");
+    const fileInfo = document.getElementById("fileInfo");
+    const fileThumb = document.getElementById("fileThumb");
+    const fileNameEl = document.getElementById("fileName");
+    const fileSizeEl = document.getElementById("fileSize");
+    const changeFileBtn = document.getElementById("changeFileBtn");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const btnLabel = document.getElementById("btnLabel");
+    const statusPill = document.getElementById("statusPill");
+    const statusLabel = document.getElementById("statusLabel");
+    const statusMessage = document.getElementById("statusMessage");
+    const imagesDiv = document.getElementById("images");
+    const logDiv = document.getElementById("log");
+
+    const MAX_FILE_SIZE_MB = 10;
+
+    let selectedFile = null;
+
+    function log(msg) {
+      const time = new Date().toLocaleTimeString();
+      logDiv.textContent += `[${time}] ${msg}\n`;
+      logDiv.scrollTop = logDiv.scrollHeight;
+      console.log(msg);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes && bytes !== 0) return "";
+      const kb = bytes / 1024;
+      if (kb < 1024) return `${kb.toFixed(1)} KB`;
+      return `${(kb / 1024).toFixed(2)} MB`;
+    }
+
+    function resetUI() {
+      imagesDiv.innerHTML = "";
+      setStatus("idle", "Waiting for image...", "");
+      setStep(1);
+    }
+
+    function setStatus(type, label, message) {
+      statusPill.classList.remove("success", "error");
+      if (type === "success") statusPill.classList.add("success");
+      if (type === "error") statusPill.classList.add("error");
+      statusLabel.textContent = label || "";
+      statusMessage.innerHTML = message || "";
+    }
+
+    function setStep(stepNumber) {
+      const steps = document.querySelectorAll(".step");
+      steps.forEach((step) => {
+        const num = parseInt(step.getAttribute("data-step"), 10);
+        step.classList.remove("active", "done");
+        if (num < stepNumber) step.classList.add("done");
+        else if (num === stepNumber) step.classList.add("active");
+      });
+    }
+
+    function setButtonLoading(isLoading) {
+      if (isLoading) {
+        uploadBtn.disabled = true;
+        btnLabel.innerHTML = 'Processing...';
+        if (!uploadBtn.querySelector(".spinner")) {
+          const spinner = document.createElement("div");
+          spinner.className = "spinner";
+          uploadBtn.insertBefore(spinner, uploadBtn.firstChild);
+        }
+      } else {
+        uploadBtn.disabled = false;
+        btnLabel.textContent = "Upload & Process";
+        const spinner = uploadBtn.querySelector(".spinner");
+        if (spinner) spinner.remove();
+      }
+    }
+
+    function showFileInfo(file) {
+      if (!file) {
+        fileInfo.style.display = "none";
+        return;
+      }
+
+      fileNameEl.textContent = file.name;
+      fileSizeEl.textContent = formatBytes(file.size);
+
+      // Preview if image
+      if (file.type.startsWith("image/")) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = document.createElement("img");
+          img.src = e.target.result;
+          fileThumb.innerHTML = "";
+          fileThumb.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+      } else {
+        fileThumb.textContent = "FILE";
+      }
+
+      fileInfo.style.display = "flex";
+    }
+
+    function validateFile(file) {
+      if (!file) {
+        alert("Please select an image first.");
+        return false;
+      }
+
+      if (!file.type.startsWith("image/")) {
+        alert("Only image files are allowed.");
+        return false;
+      }
+
+      const sizeMB = file.size / (1024 * 1024);
+      if (sizeMB > MAX_FILE_SIZE_MB) {
+        alert(`File is too large. Max allowed size is ${MAX_FILE_SIZE_MB} MB.`);
+        return false;
+      }
+
+      return true;
+    }
+
+    // Upload area interactions
+    uploadArea.addEventListener("click", () => fileInput.click());
+
+    uploadArea.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      uploadArea.classList.add("dragover");
+    });
+
+    uploadArea.addEventListener("dragleave", (e) => {
+      e.preventDefault();
+      uploadArea.classList.remove("dragover");
+    });
+
+    uploadArea.addEventListener("drop", (e) => {
+      e.preventDefault();
+      uploadArea.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      if (file && validateFile(file)) {
+        selectedFile = file;
+        showFileInfo(file);
+        setStatus("idle", "Ready to upload", "Click <span class='highlight'>Upload & Process</span> to start.");
+        setStep(1);
+        imagesDiv.innerHTML = "";
+      }
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file && validateFile(file)) {
+        selectedFile = file;
+        showFileInfo(file);
+        setStatus("idle", "Ready to upload", "Click <span class='highlight'>Upload & Process</span> to start.");
+        setStep(1);
+        imagesDiv.innerHTML = "";
+      }
+    });
+
+    changeFileBtn.addEventListener("click", () => fileInput.click());
+
+    // Upload + processing flow
+    uploadBtn.addEventListener("click", async () => {
+      if (!selectedFile) {
+        alert("Please select an image first.");
+        return;
+      }
+
+      imagesDiv.innerHTML = "";
+      setButtonLoading(true);
+      setStatus("idle", "Requesting upload URL...", "");
+      setStep(1);
+
+      try {
+        // 1. Get pre-signed URL
+        const res = await fetch(`${API_BASE}/get-upload-url`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: selectedFile.name,
+            //contentType: selectedFile.type || "image/jpeg",
+          }),
+        });
+
+        const data = await res.json();
+        log("get-upload-url response: " + JSON.stringify(data, null, 2));
+
+        if (!res.ok) {
+          setStatus("error", "Failed to get upload URL", data.message || "Check logs.");
+          setButtonLoading(false);
+          return;
+        }
+
+        const uploadUrl = data.uploadUrl;
+        const objectKey = data.objectKey;
+
+        // 2. Upload file to S3
+        setStatus("idle", "Uploading image...", "Do not close this tab.");
+        setStep(2);
+
+        const putRes = await fetch(uploadUrl, {
+        method: "PUT",
+        body: selectedFile
+        }); 
+
+        if (!putRes.ok) {
+          log("Upload failed: HTTP " + putRes.status);
+          setStatus("error", "Upload failed", "HTTP status: " + putRes.status);
+          setButtonLoading(false);
+          return;
+        }
+
+        log("Upload success. Object key: " + objectKey);
+        setStatus(
+          "idle",
+          "Image uploaded",
+          "Waiting for Lambda to generate optimized versions (~5–10 seconds)..."
+        );
+
+        // 3. Poll for processed images (simple delay before first fetch)
+        setTimeout(() => {
+          fetchProcessedImages(objectKey);
+        }, 10000);
+      } catch (err) {
+        console.error(err);
+        log("Error during upload flow: " + err.toString());
+        setStatus("error", "Unexpected error", "See developer logs below for details.");
+        setButtonLoading(false);
+      }
+    });
+
+    async function fetchProcessedImages(baseKey) {
+      try {
+        setStatus("idle", "Fetching processed image URLs...", "");
+        const url = `${API_BASE}/processed-images?baseKey=${encodeURIComponent(baseKey)}`;
+        const res = await fetch(url, { method: "GET" });
+        const data = await res.json();
+        log("processed-images response: " + JSON.stringify(data, null, 2));
+
+        if (!res.ok) {
+          setStatus("error", "Failed to get processed images", data.message || "Check logs.");
+          setButtonLoading(false);
+          return;
+        }
+
+        const images = data.images || {};
+        imagesDiv.innerHTML = "";
+
+        const entries = Object.entries(images);
+        if (!entries.length) {
+          setStatus(
+            "error",
+            "No processed images found",
+            "Lambda may not have finished yet. Try again after a few seconds."
+          );
+          setButtonLoading(false);
+          return;
+        }
+
+              entries.forEach(([size, link]) => {
+        const container = document.createElement("div");
+        container.style.margin = "8px 0";
+
+        // View link
+        const viewLink = document.createElement("a");
+        viewLink.href = link;
+        viewLink.target = "_blank";
+        viewLink.style.marginRight = "12px";
+        viewLink.textContent = `${size} → View`;
+
+        // Download button
+        const downloadBtn = document.createElement("button");
+        downloadBtn.textContent = "Download";
+        downloadBtn.style.padding = "4px 10px";
+        downloadBtn.style.fontSize = "12px";
+        downloadBtn.style.borderRadius = "6px";
+        downloadBtn.style.cursor = "pointer";
+        downloadBtn.style.border = "1px solid #ccc";
+        downloadBtn.style.marginLeft = "10px";
+
+        downloadBtn.onclick = async () => {
+          try {
+            const response = await fetch(link, {
+              method: "GET",
+              mode: "cors",
+            });
+
+            if (!response.ok) {
+              alert("Failed to download file. Try again.");
+              return;
+            }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${size}.jpg`; // IMPORTANT: use JPG because Lambda outputs JPEG
+      document.body.appendChild(a);
+      a.click();
+
+      // Cleanup
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Download error:", err);
+      alert("Download failed. Check console.");
+    }
+  };
+
+  container.appendChild(viewLink);
+  container.appendChild(downloadBtn);
+  imagesDiv.appendChild(container);
+});
+
+
+  container.appendChild(a);
+  container.appendChild(downloadBtn);
+  imagesDiv.appendChild(container);
+});
+
+
+        setStatus("success", "Done", "Your optimized image URLs are ready below.");
+        setStep(3);
+        setButtonLoading(false);
+      } catch (err) {
+        console.error(err);
+        log("Error fetching processed images: " + err.toString());
+        setStatus("error", "Error fetching processed images", "See developer logs below.");
+        setButtonLoading(false);
+      }
+    }
+
+    // Initial state
+    resetUI();
+  </script>
+</body>
+</html>
